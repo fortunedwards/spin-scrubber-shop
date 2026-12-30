@@ -1,0 +1,81 @@
+# Spin scrubber landing page (React + Node.js)
+
+## Run it (Node 22.12 or newer)
+
+    npm install
+    cp .env.example .env     # then edit .env
+    npm run build
+    npm start                # http://localhost:3000
+
+While editing: run `npm run server` in one terminal and `npm run dev` in another.
+
+## Before going live
+1. In `shared/config.json`, set your real `whatsapp` number (format 234XXXXXXXXXX), price and brand name.
+2. Check every line on the page against the unit you tested, including the box contents and FAQ.
+3. Set a unique personal credential for each staff member in `ADMIN_USERS` in `.env`.
+4. Run `npm run build` again after any change, then restart.
+
+## Manage orders
+
+Open **http://localhost:3000/admin.html** after starting the app. Configure accounts
+in `.env` as `id|Display Name|PersonalToken`, separated by semicolons, for example:
+
+    ADMIN_USERS=staff-1|Fortune O.|your-unique-secret;staff-2|Mosunmola O.|another-unique-secret
+
+Give each staff member their own ID and token. The dashboard shows the signed-in
+person, assigns each order to one owner, records who changed a status or details,
+and keeps a timestamped activity trail. It includes follow-up reminders, customer
+message suggestions, exception reasons, rider details, refund records, weekly
+confirmed/delivered/failed counts, CSV export, and order search and filters. The
+token is kept in the current browser tab session. Changing quantity recalculates
+bundle totals and savings on the server. Order records are not deleted by the dashboard.
+
+Normal statuses are `new`, `confirmed`, `sent_to_supplier`, `dispatched`,
+`delivered`, and `closed`. Exception statuses are `no_response`, `cancelled`,
+`out_of_stock`, `delivery_failed`, `rejected_at_door`, `faulty_or_damaged`, and
+`refunded`. Each order stores one current status; each change is kept in its history.
+Use unique credentials and HTTPS when deploying.
+
+The dashboard supports manual order processing. The site does not currently
+connect to a payment gateway, courier platform, or WhatsApp Business API; contact
+and delivery coordination are handled by staff.
+
+The authenticated read-only endpoint remains available for integrations:
+
+    curl -H "Authorization: Bearer YOUR_ADMIN_TOKEN" http://localhost:3000/api/orders
+
+In local development without `DATABASE_URL`, orders are saved in `data/orders.json`.
+
+## Deploy: Vercel + Railway + Neon
+
+This project is set up for the Vercel frontend, Railway API, and Neon PostgreSQL:
+
+1. Create a Neon PostgreSQL project and copy its pooled connection string. Keep
+   `sslmode=require` in the URL.
+2. Deploy the `scrub-shop` directory to Railway. Set `DATABASE_URL`, `ADMIN_USERS`,
+   `CORS_ORIGINS`, and any email settings in the Railway service variables. Set
+   `CORS_ORIGINS` to the exact Vercel production origin, for example
+   `https://your-store.vercel.app`; include any preview origin you want to allow.
+3. Railway starts the API with `npm start`. `/api/health` reports database health,
+   and the service creates the `orders` table and indexes on startup. Production
+   startup fails if `DATABASE_URL` is missing; Railway does not use local JSON storage.
+4. Deploy the same repository to Vercel with **Root Directory** set to `scrub-shop`.
+   The included `vercel.json` builds the Vite app into `dist`.
+5. Set Vercel `VITE_API_BASE_URL` to the Railway public origin, for example
+   `https://your-api.up.railway.app`, then redeploy the frontend. Do not add a trailing slash.
+6. If you have existing local orders in `data/orders.json`, set `DATABASE_URL` in
+   `.env` and run `npm run db:migrate-json` once before switching to Railway.
+
+The client uses `VITE_API_BASE_URL` for order submissions and admin requests. The
+API checks `CORS_ORIGINS`; keep it limited to your Vercel site origins. Store customer
+phone numbers and addresses only in Neon and use HTTPS for both deployments.
+
+## Meta Pixel
+Put your Pixel ID in `VITE_META_PIXEL_ID`, then rebuild. The page sends `PageView`,
+and `Lead` when an order is submitted. A submitted order is not yet a delivered sale.
+
+## Email alerts
+Turn on 2-Step Verification on your Google account, create an App password at
+https://myaccount.google.com/apppasswords, then fill in `GMAIL_USER`,
+`GMAIL_APP_PASSWORD` and `NOTIFY_TO` in `.env` and restart. Never share or commit `.env`.
+Some free hosts block email sending (SMTP), so place a test order after deploying.

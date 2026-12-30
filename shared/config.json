@@ -1,0 +1,16 @@
+{
+  "brand": "Easy Home",
+  "product": "9-in-1 Electric Spin Scrubber",
+  "price": 45000,
+  "originalPrice": 63500,
+  "bundlePrices": [45000, 79000, 115000, 149000, 175000],
+  "whatsapp": "2340000000000",
+  "deliveryArea": "Nigeria",
+  "maxQuantity": 5,
+  "states": [
+    "Abia", "Adamawa", "Akwa Ibom", "Anambra", "Bauchi", "Bayelsa", "Benue", "Borno", "Cross River", "Delta",
+    "Ebonyi", "Edo", "Ekiti", "Enugu", "Gombe", "Imo", "Jigawa", "Kaduna", "Kano", "Katsina", "Kebbi", "Kogi",
+    "Kwara", "Lagos", "Nasarawa", "Niger", "Ogun", "Ondo", "Osun", "Oyo", "Plateau", "Rivers", "Sokoto", "Taraba",
+    "Yobe", "Zamfara", "Federal Capital Territory"
+  ]
+}
