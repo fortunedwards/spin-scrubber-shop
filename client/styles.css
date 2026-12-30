@@ -179,8 +179,8 @@ h3 { font-size: 1.15rem; line-height: 1.2; margin-bottom: 9px; }
 .faq-list details > p { max-width: 620px; margin: 0 32px 17px 0; color: var(--muted); font-size: .9rem; }
 .order-wrap { overflow: hidden; border-radius: 26px; background: white; box-shadow: 0 14px 50px rgba(0,0,0,.06); }
 .use-section .section-order-details { color: #e2ebe0; }
-.use-section .order-button { border-color: rgba(255,255,255,.52); background: rgba(255,255,255,.15); color: white; box-shadow: 0 8px 24px rgba(0,0,0,.12), inset 0 1px rgba(255,255,255,.18); }
-.use-section .order-button:hover { background: rgba(255,255,255,.24); }
+.use-section .section-order.order-button { border-color: #fff; background: #fff; color: var(--green-deep); box-shadow: 0 10px 28px rgba(0,0,0,.2); }
+.use-section .section-order.order-button:hover { background: #e9efe7; border-color: #e9efe7; color: #1f3528; }
 .use-section .section-order-prices s { color: #d2ddd1; }
 .use-section .section-order-prices strong, .use-section .section-order-below strong { color: #d8e7be; }
 .use-section .section-order-below span { color: #e2ebe0; }
@@ -283,4 +283,23 @@ h3 { font-size: 1.15rem; line-height: 1.2; margin-bottom: 9px; }
   *, *::before, *::after { transition-duration: .01ms !important; }
   .hero-video { display: none; }
   .hero { background-color: #e8eee7; background-image: url('/scrubber-in-bathroom.jpg'); background-position: right center; background-repeat: no-repeat; background-size: contain; }
+}
+
+@media (max-width: 680px) {
+  .hero .actions { align-items: stretch; flex-direction: column; gap: 12px; }
+  .hero .actions .order-button {
+    width: 100%;
+    min-height: 64px;
+    padding: 16px 20px;
+    font-size: 1rem;
+  }
+  .hero .actions .text-link { align-self: flex-start; }
+  .section-order-wrap { width: 100%; justify-items: stretch; }
+  .section-order {
+    width: 100%;
+    min-height: 58px;
+    padding: 14px 18px;
+    font-size: .82rem;
+  }
+  .card .btn.order-button { min-height: 64px; font-size: 1rem; }
 }
