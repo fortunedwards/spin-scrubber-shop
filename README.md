@@ -57,15 +57,15 @@ This project is set up for the Vercel frontend, Railway API, and Neon PostgreSQL
 1. Create a Neon PostgreSQL project and copy its pooled connection string. Keep
    `sslmode=require` in the URL. Use that same URL in `.env` for local development
    if you do not have a local PostgreSQL server.
-2. Deploy the `scrub-shop` directory to Railway. Set `DATABASE_URL`, `ADMIN_USERS`,
+2. Deploy the GitHub repository to Railway from its repository root. Set `DATABASE_URL`, `ADMIN_USERS`,
    `CORS_ORIGINS`, and any email settings in the Railway service variables. Set
    `CORS_ORIGINS` to the exact Vercel production origin, for example
    `https://your-store.vercel.app`; include any preview origin you want to allow.
 3. Railway starts the API with `npm start`. `/api/health` reports database health,
    and the service creates the `orders` table and indexes on startup. The API does
    not use JSON files for order storage.
-4. Deploy the same repository to Vercel with **Root Directory** set to `scrub-shop`.
-   The included `vercel.json` builds the Vite app into `dist`.
+4. Deploy the same repository to Vercel and leave **Root Directory** at the
+   repository root. The included `vercel.json` builds the Vite app into `dist`.
 5. Set Vercel `VITE_API_BASE_URL` to the Railway public origin, for example
    `https://your-api.up.railway.app`, then redeploy the frontend. Do not add a trailing slash.
 6. If you have existing local orders in `data/orders.json`, set `DATABASE_URL` in
