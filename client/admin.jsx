@@ -26,6 +26,7 @@ const timelineFor = (order) => [
 
 function App() {
   const [token, setToken] = useState(() => sessionStorage.getItem('easyhome-admin-token') || '');
+  const [sidebarMinimized, setSidebarMinimized] = useState(() => localStorage.getItem('easyhome-admin-sidebar') === 'minimized');
   const [accountId, setAccountId] = useState(() => sessionStorage.getItem('easyhome-admin-user') || 'staff-1');
   const [user, setUser] = useState(null);
   const [users, setUsers] = useState([]);
@@ -40,6 +41,12 @@ function App() {
   const [loginBusy, setLoginBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(null);
+
+  function toggleSidebar() {
+    const next = !sidebarMinimized;
+    setSidebarMinimized(next);
+    localStorage.setItem('easyhome-admin-sidebar', next ? 'minimized' : 'expanded');
+  }
 
   async function request(path, options = {}, credential = token) {
     const response = await fetch(`${API_BASE}${path}`, { ...options, headers: { ...(credential ? { Authorization: `Bearer ${credential}` } : {}), ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...options.headers } });
@@ -170,8 +177,8 @@ function App() {
 
   if (!token || !user) return <main className="login-page"><form className="login-card" onSubmit={login}><div className="admin-brand"><i /> Easy Home <span>ADMIN</span></div><p className="eyebrow">ORDER OPERATIONS</p><h1>Sign in to your dashboard</h1><p className="subtle">Choose your name and enter your staff password.</p>{error && <div className="login-error" role="alert">{error}</div>}<div className="staff-tabs" role="tablist" aria-label="Staff name"><button type="button" role="tab" aria-selected={draftUser === 'staff-1'} className={`staff-tab ${draftUser === 'staff-1' ? 'selected' : ''}`} onClick={() => setDraftUser('staff-1')}>Fortune O.</button><button type="button" role="tab" aria-selected={draftUser === 'staff-2'} className={`staff-tab ${draftUser === 'staff-2' ? 'selected' : ''}`} onClick={() => setDraftUser('staff-2')}>Mosunmola O.</button></div><label htmlFor="admin-password">Password</label><input id="admin-password" type="password" autoComplete="current-password" value={draftPassword} onChange={(event) => setDraftPassword(event.target.value)} required minLength={12} /><button className="primary" type="submit" disabled={loginBusy}>{loginBusy ? 'Signing in…' : 'Open dashboard'} <span>→</span></button><a className="back-link" href="/">← Return to storefront</a></form></main>;
 
-  return <div className="admin-shell">
-    <aside className="sidebar"><a className="admin-brand" href="/"><i /> Easy Home <span>ADMIN</span></a><div className="side-label">WORKSPACE</div><a className="side-link active" href="#orders">▤ <span>Orders</span><b>{stats.new}</b></a><a className="side-link" href="#weekly">◷ <span>Weekly report</span></a><div className="side-foot"><div className="secure"><span>●</span> Signed in as <strong>{user.name}</strong></div><button className="quiet-button" onClick={logout}>Sign out</button></div></aside>
+  return <div className={`admin-shell ${sidebarMinimized ? 'sidebar-minimized' : ''}`}>
+    <aside className="sidebar"><a className="admin-brand" href="/" aria-label="Easy Home admin dashboard" title="Easy Home admin dashboard"><i /> Easy Home <span>ADMIN</span></a><button type="button" className="sidebar-toggle" onClick={toggleSidebar} aria-expanded={!sidebarMinimized} aria-label={sidebarMinimized ? 'Expand sidebar' : 'Collapse sidebar'} title={sidebarMinimized ? 'Expand sidebar' : 'Collapse sidebar'}><b>{sidebarMinimized ? '›' : '‹'}</b><span>{sidebarMinimized ? 'Expand sidebar' : 'Collapse sidebar'}</span></button><div className="side-label">WORKSPACE</div><a className="side-link active" href="#orders" aria-label="Orders" title="Orders">▤ <span>Orders</span><b>{stats.new}</b></a><a className="side-link" href="#weekly" aria-label="Weekly report" title="Weekly report">◷ <span>Weekly report</span></a><div className="side-foot"><div className="secure"><span>●</span> Signed in as <strong>{user.name}</strong></div><button className="quiet-button" onClick={logout}>Sign out</button></div></aside>
     <main className="admin-main"><header className="topbar"><div><a href="/" className="mobile-brand">← Storefront</a><p className="eyebrow">EASY HOME / OPERATIONS</p><h1>Order dashboard</h1></div><div className="top-actions"><span className="signed-in-chip"><i /> {user.name}</span><button className="quiet-button" onClick={refresh}>↻ <span className="desktop-only">Refresh</span></button><button className="primary export" onClick={exportCsv}>↓ <span>Export CSV</span></button></div></header>
       <button className="quiet-button mobile-signout" onClick={logout}>Sign out</button>
       {error && <div className="alert" role="alert">{error}<button onClick={() => setError('')} aria-label="Dismiss">×</button></div>}
