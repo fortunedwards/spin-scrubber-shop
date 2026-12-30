@@ -1,6 +1,6 @@
 import express from 'express';
 import { notifyNewOrder } from './notify.js';
-import { readFile, writeFile, rename, mkdir } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -11,20 +11,11 @@ const { Pool } = pg;
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const config = JSON.parse(await readFile(path.join(root, 'shared/config.json'), 'utf8'));
 const nigeriaLgas = JSON.parse(await readFile(path.join(root, 'shared/nigeria-lgas.json'), 'utf8')).lgasByState;
-const dataDir = process.env.DATA_DIR || path.join(root, 'data');
-const ordersFile = path.join(dataDir, 'orders.json');
 const databaseUrl = process.env.DATABASE_URL || '';
-if ((process.env.NODE_ENV === 'production' || process.env.RAILWAY_ENVIRONMENT) && !databaseUrl) {
-  throw new Error('DATABASE_URL is required in production. Configure the Neon PostgreSQL connection on Railway.');
-}
-const pool = databaseUrl ? new Pool({ connectionString: databaseUrl, max: 10, idleTimeoutMillis: 30_000, connectionTimeoutMillis: 10_000 }) : null;
-if (pool) {
-  await pool.query(await readFile(path.join(root, 'server/schema.sql'), 'utf8'));
-  console.log('Order storage connected to PostgreSQL.');
-} else {
-  await mkdir(dataDir, { recursive: true });
-  console.warn('DATABASE_URL is unset; using the local JSON order store for development.');
-}
+if (!databaseUrl) throw new Error('DATABASE_URL is required. Set it in .env for local development and in Railway for production.');
+const pool = new Pool({ connectionString: databaseUrl, max: 10, idleTimeoutMillis: 30_000, connectionTimeoutMillis: 10_000 });
+await pool.query(await readFile(path.join(root, 'server/schema.sql'), 'utf8'));
+console.log('Order storage connected to PostgreSQL.');
 
 const legacyStatuses = { contacted: 'confirmed', processing: 'sent_to_supplier' };
 function normalizeOrders(orders) {
@@ -36,30 +27,15 @@ function normalizeOrders(orders) {
 }
 
 async function readOrders() {
-  if (pool) {
-    const result = await pool.query('SELECT order_data FROM orders ORDER BY created_at DESC');
-    return normalizeOrders(result.rows.map((row) => row.order_data));
-  }
-  try {
-    return normalizeOrders(JSON.parse(await readFile(ordersFile, 'utf8')));
-  } catch (err) {
-    if (err.code === 'ENOENT') return [];
-    throw err; // never overwrite a file we could not read
-  }
+  const result = await pool.query('SELECT order_data FROM orders ORDER BY created_at DESC');
+  return normalizeOrders(result.rows.map((row) => row.order_data));
 }
 
 // Saves run one at a time so two orders cannot overwrite each other.
 let queue = Promise.resolve();
 function saveOrder(order) {
   const job = queue.then(async () => {
-    if (pool) {
-      await pool.query('INSERT INTO orders (id, created_at, status, assigned_to, total, savings, order_data) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)', [order.id, order.createdAt, order.status, order.assignedTo, order.total, order.savings, JSON.stringify(order)]);
-      return;
-    }
-    const orders = await readOrders();
-    orders.push(order);
-    await writeFile(`${ordersFile}.tmp`, JSON.stringify(orders, null, 2));
-    await rename(`${ordersFile}.tmp`, ordersFile);
+    await pool.query('INSERT INTO orders (id, created_at, status, assigned_to, total, savings, order_data) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)', [order.id, order.createdAt, order.status, order.assignedTo, order.total, order.savings, JSON.stringify(order)]);
   });
   queue = job.catch(() => {});
   return job;
@@ -67,28 +43,19 @@ function saveOrder(order) {
 
 function updateStoredOrder(id, update) {
   const job = queue.then(async () => {
-    if (pool) {
-      const client = await pool.connect();
-      try {
-        await client.query('BEGIN');
-        const result = await client.query('SELECT order_data FROM orders WHERE id = $1 FOR UPDATE', [id]);
-        if (result.rowCount === 0) { await client.query('ROLLBACK'); return null; }
-        const order = update(normalizeOrders([result.rows[0].order_data])[0]);
-        await client.query('UPDATE orders SET created_at = $2, status = $3, assigned_to = $4, total = $5, savings = $6, order_data = $7::jsonb WHERE id = $1', [order.id, order.createdAt, order.status, order.assignedTo, order.total, order.savings, JSON.stringify(order)]);
-        await client.query('COMMIT');
-        return order;
-      } catch (err) {
-        await client.query('ROLLBACK').catch(() => {});
-        throw err;
-      } finally { client.release(); }
-    }
-    const orders = await readOrders();
-    const index = orders.findIndex((order) => order.id === id);
-    if (index < 0) return null;
-    orders[index] = update(orders[index]);
-    await writeFile(`${ordersFile}.tmp`, JSON.stringify(orders, null, 2));
-    await rename(`${ordersFile}.tmp`, ordersFile);
-    return orders[index];
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const result = await client.query('SELECT order_data FROM orders WHERE id = $1 FOR UPDATE', [id]);
+      if (result.rowCount === 0) { await client.query('ROLLBACK'); return null; }
+      const order = update(normalizeOrders([result.rows[0].order_data])[0]);
+      await client.query('UPDATE orders SET created_at = $2, status = $3, assigned_to = $4, total = $5, savings = $6, order_data = $7::jsonb WHERE id = $1', [order.id, order.createdAt, order.status, order.assignedTo, order.total, order.savings, JSON.stringify(order)]);
+      await client.query('COMMIT');
+      return order;
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally { client.release(); }
   });
   queue = job.catch(() => {});
   return job;
@@ -149,8 +116,8 @@ app.use(express.json({ limit: '10kb' }));
 
 app.get('/api/health', async (req, res, next) => {
   try {
-    if (pool) await pool.query('SELECT 1');
-    res.json({ ok: true, storage: pool ? 'postgresql' : 'local-json' });
+    await pool.query('SELECT 1');
+    res.json({ ok: true, storage: 'postgresql' });
   } catch (err) { next(err); }
 });
 

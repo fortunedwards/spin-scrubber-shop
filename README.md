@@ -7,6 +7,9 @@
     npm run build
     npm start                # http://localhost:3000
 
+Set `DATABASE_URL` in `.env` before starting. Local development and production both
+use PostgreSQL; the API stops with a clear error if the connection string is missing.
+
 While editing: run `npm run server` in one terminal and `npm run dev` in another.
 
 ## Before going live
@@ -44,21 +47,23 @@ The authenticated read-only endpoint remains available for integrations:
 
     curl -H "Authorization: Bearer YOUR_ADMIN_TOKEN" http://localhost:3000/api/orders
 
-In local development without `DATABASE_URL`, orders are saved in `data/orders.json`.
+Orders are stored in PostgreSQL as JSONB order records, with indexed order status,
+owner, total, savings and creation time columns.
 
 ## Deploy: Vercel + Railway + Neon
 
 This project is set up for the Vercel frontend, Railway API, and Neon PostgreSQL:
 
 1. Create a Neon PostgreSQL project and copy its pooled connection string. Keep
-   `sslmode=require` in the URL.
+   `sslmode=require` in the URL. Use that same URL in `.env` for local development
+   if you do not have a local PostgreSQL server.
 2. Deploy the `scrub-shop` directory to Railway. Set `DATABASE_URL`, `ADMIN_USERS`,
    `CORS_ORIGINS`, and any email settings in the Railway service variables. Set
    `CORS_ORIGINS` to the exact Vercel production origin, for example
    `https://your-store.vercel.app`; include any preview origin you want to allow.
 3. Railway starts the API with `npm start`. `/api/health` reports database health,
-   and the service creates the `orders` table and indexes on startup. Production
-   startup fails if `DATABASE_URL` is missing; Railway does not use local JSON storage.
+   and the service creates the `orders` table and indexes on startup. The API does
+   not use JSON files for order storage.
 4. Deploy the same repository to Vercel with **Root Directory** set to `scrub-shop`.
    The included `vercel.json` builds the Vite app into `dist`.
 5. Set Vercel `VITE_API_BASE_URL` to the Railway public origin, for example
