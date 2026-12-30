@@ -61,7 +61,8 @@ This project is set up for the Vercel frontend, Railway API, and Neon PostgreSQL
    `CORS_ORIGINS`, and any email settings in the Railway service variables. Set
    `CORS_ORIGINS` to the exact Vercel production origin, for example
    `https://your-store.vercel.app`; include any preview origin you want to allow.
-3. Railway starts the API with `npm start`. `/api/health` reports database health,
+3. Railway syntax-checks the API and starts it with `npm start`; Vercel builds the
+   frontend separately. `/api/health` reports database health,
    and the service creates the `orders` table and indexes on startup. The API does
    not use JSON files for order storage.
 4. Deploy the same repository to Vercel and leave **Root Directory** at the
