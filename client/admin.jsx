@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import config from '../shared/config.json';
 import nigeriaLgas from '../shared/nigeria-lgas.json';
 import './admin.css';
+import './admin-responsive.css';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
 const statusOptions = [
@@ -172,6 +173,7 @@ function App() {
   return <div className="admin-shell">
     <aside className="sidebar"><a className="admin-brand" href="/"><i /> Easy Home <span>ADMIN</span></a><div className="side-label">WORKSPACE</div><a className="side-link active" href="#orders">▤ <span>Orders</span><b>{stats.new}</b></a><a className="side-link" href="#weekly">◷ <span>Weekly report</span></a><div className="side-foot"><div className="secure"><span>●</span> Signed in as <strong>{user.name}</strong></div><button className="quiet-button" onClick={logout}>Sign out</button></div></aside>
     <main className="admin-main"><header className="topbar"><div><a href="/" className="mobile-brand">← Storefront</a><p className="eyebrow">EASY HOME / OPERATIONS</p><h1>Order dashboard</h1></div><div className="top-actions"><span className="signed-in-chip"><i /> {user.name}</span><button className="quiet-button" onClick={refresh}>↻ <span className="desktop-only">Refresh</span></button><button className="primary export" onClick={exportCsv}>↓ <span>Export CSV</span></button></div></header>
+      <button className="quiet-button mobile-signout" onClick={logout}>Sign out</button>
       {error && <div className="alert" role="alert">{error}<button onClick={() => setError('')} aria-label="Dismiss">×</button></div>}
       <section className="stat-grid" id="overview"><article className="stat-card"><span>All orders</span><strong>{stats.all}</strong><small>Orders received</small></article><article className="stat-card"><span>Needs attention</span><strong>{stats.new}</strong><small>New and uncontacted</small></article><article className="stat-card"><span>Active follow-ups</span><strong>{stats.active}</strong><small>{stats.late} follow-ups overdue</small></article><article className="stat-card"><span>Order value</span><strong>{money(stats.revenue)}</strong><small>Excludes cancelled and refunded</small></article></section>
       <section className="weekly-panel" id="weekly"><div className="weekly-heading"><div><p className="eyebrow">LAST 7 DAYS</p><h2>Weekly outcomes</h2></div><span>Updated from status history</span></div><div className="weekly-stats"><div><span>Confirmed</span><strong>{stats.confirmed}</strong></div><div><span>Delivered</span><strong>{stats.delivered}</strong></div><div><span>Failed or exception</span><strong>{stats.failed}</strong></div></div><div className="failure-breakdown"><strong>Failure reasons</strong>{stats.failureReasons.length ? stats.failureReasons.map(([reason, count]) => <span key={reason}>{reason} <b>{count}</b></span>) : <small>No failed orders recorded this week.</small>}</div></section>
