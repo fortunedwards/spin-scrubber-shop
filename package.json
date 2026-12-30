@@ -9,6 +9,7 @@
     "server": "node --env-file-if-exists=.env server/index.js",
     "build": "vite build",
     "db:migrate-json": "node --env-file-if-exists=.env server/migrate-json-to-postgres.js",
+    "db:seed-admins": "node --env-file-if-exists=.env server/seed-admin-users.js",
     "start": "node --env-file-if-exists=.env server/index.js"
   },
   "keywords": [],

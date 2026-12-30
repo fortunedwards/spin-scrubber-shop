@@ -1,12 +1,14 @@
 import express from 'express';
 import { notifyNewOrder } from './notify.js';
 import { readFile } from 'node:fs/promises';
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import pg from 'pg';
 
 const { Pool } = pg;
+const scrypt = promisify(scryptCallback);
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const config = JSON.parse(await readFile(path.join(root, 'shared/config.json'), 'utf8'));
@@ -74,24 +76,31 @@ function rateLimit(req, res, next) {
 const clean = (value, max) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
 const orderStatuses = ['new', 'confirmed', 'sent_to_supplier', 'dispatched', 'delivered', 'closed', 'no_response', 'cancelled', 'out_of_stock', 'delivery_failed', 'rejected_at_door', 'faulty_or_damaged', 'refunded'];
 const issueStatuses = new Set(['no_response', 'cancelled', 'out_of_stock', 'delivery_failed', 'rejected_at_door', 'faulty_or_damaged', 'refunded']);
-const configuredAdmins = (process.env.ADMIN_USERS || '').split(';').map((entry) => {
-  const [id, name, token] = entry.split('|');
-  return id && name && token ? { id, name, token } : null;
-}).filter((user) => user && /^[a-z0-9-]+$/.test(user.id) && user.token.length >= 24);
-if (configuredAdmins.length === 0 && process.env.ADMIN_TOKEN) {
-  configuredAdmins.push({ id: 'admin', name: 'Admin', token: process.env.ADMIN_TOKEN });
-}
-function requireAdmin(req, res, next) {
-  const given = Buffer.from((req.get('authorization') || '').replace(/^Bearer\s+/i, ''));
-  const admin = configuredAdmins.find(({ token }) => {
-    const expected = Buffer.from(token);
-    return given.length === expected.length && timingSafeEqual(given, expected);
-  });
-  if (!admin || (req.get('x-admin-user') && req.get('x-admin-user') !== admin.id)) {
-    return res.status(401).json({ error: 'Unauthorised' });
-  }
-  req.adminUser = { id: admin.id, name: admin.name };
+const adminLoginHits = new Map();
+function limitAdminLogin(req, res, next) {
+  const now = Date.now();
+  const recent = (adminLoginHits.get(req.ip) || []).filter((time) => now - time < 900_000);
+  if (recent.length >= 8) return res.status(429).json({ error: 'Too many sign-in attempts. Wait 15 minutes and try again.' });
+  adminLoginHits.set(req.ip, [...recent, now]);
   next();
+}
+
+async function requireAdmin(req, res, next) {
+  const credential = (req.get('authorization') || '').match(/^Bearer\s+(.+)$/i)?.[1];
+  if (!credential || credential.length > 256) return res.status(401).json({ error: 'Unauthorised' });
+  try {
+    const sessionHash = createHash('sha256').update(credential).digest('hex');
+    const result = await pool.query(
+      `SELECT u.id, u.display_name
+       FROM admin_sessions s JOIN admin_users u ON u.id = s.user_id
+       WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > NOW() AND u.is_active = TRUE`,
+      [sessionHash],
+    );
+    if (result.rowCount === 0) return res.status(401).json({ error: 'Unauthorised' });
+    req.adminUser = { id: result.rows[0].id, name: result.rows[0].display_name };
+    req.adminSessionHash = sessionHash;
+    next();
+  } catch (err) { next(err); }
 }
 
 const app = express();
@@ -107,7 +116,7 @@ app.use('/api', (req, res, next) => {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Admin-User');
+    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
   }
   if (req.method === 'OPTIONS') return res.sendStatus(204);
   next();
@@ -118,6 +127,34 @@ app.get('/api/health', async (req, res, next) => {
   try {
     await pool.query('SELECT 1');
     res.json({ ok: true, storage: 'postgresql' });
+  } catch (err) { next(err); }
+});
+
+app.post('/api/admin/login', limitAdminLogin, async (req, res, next) => {
+  try {
+    const staffId = clean(req.body?.staffId, 40);
+    const password = typeof req.body?.password === 'string' ? req.body.password.slice(0, 256) : '';
+    if (!['staff-1', 'staff-2'].includes(staffId) || !password) return res.status(401).json({ error: 'Incorrect staff name or password.' });
+    const result = await pool.query('SELECT id, display_name, password_salt, password_hash FROM admin_users WHERE id = $1 AND is_active = TRUE', [staffId]);
+    const user = result.rows[0];
+    if (!user) return res.status(401).json({ error: 'Incorrect staff name or password.' });
+    const derived = await scrypt(password, Buffer.from(user.password_salt, 'hex'), 64);
+    const expected = Buffer.from(user.password_hash, 'hex');
+    if (derived.length !== expected.length || !timingSafeEqual(derived, expected)) {
+      return res.status(401).json({ error: 'Incorrect staff name or password.' });
+    }
+    const token = randomBytes(32).toString('base64url');
+    const tokenHash = createHash('sha256').update(token).digest('hex');
+    await pool.query('DELETE FROM admin_sessions WHERE expires_at <= NOW() OR revoked_at IS NOT NULL');
+    await pool.query('INSERT INTO admin_sessions (token_hash, user_id, expires_at) VALUES ($1, $2, NOW() + INTERVAL \'7 days\')', [tokenHash, user.id]);
+    res.json({ token, user: { id: user.id, name: user.display_name } });
+  } catch (err) { next(err); }
+});
+
+app.post('/api/admin/logout', requireAdmin, async (req, res, next) => {
+  try {
+    await pool.query('UPDATE admin_sessions SET revoked_at = NOW() WHERE token_hash = $1', [req.adminSessionHash]);
+    res.status(204).end();
   } catch (err) { next(err); }
 });
 
@@ -181,8 +218,11 @@ app.get('/api/admin/orders', requireAdmin, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-app.get('/api/admin/session', requireAdmin, (req, res) => {
-  res.json({ user: req.adminUser, users: configuredAdmins.map(({ id, name }) => ({ id, name })) });
+app.get('/api/admin/session', requireAdmin, async (req, res, next) => {
+  try {
+    const result = await pool.query('SELECT id, display_name AS name FROM admin_users WHERE is_active = TRUE ORDER BY id');
+    res.json({ user: req.adminUser, users: result.rows });
+  } catch (err) { next(err); }
 });
 
 app.patch('/api/admin/orders/:id', requireAdmin, async (req, res, next) => {
@@ -216,7 +256,7 @@ app.patch('/api/admin/orders/:id', requireAdmin, async (req, res, next) => {
     if (!config.states.includes(next.state) || !nigeriaLgas[next.state]?.includes(next.city)) return res.status(400).json({ error: 'Choose a valid state and LGA.' });
     if (!Number.isInteger(next.quantity) || next.quantity < 1 || next.quantity > config.maxQuantity) return res.status(400).json({ error: `Choose between 1 and ${config.maxQuantity} units.` });
     if (!orderStatuses.includes(next.status)) return res.status(400).json({ error: 'Choose a valid order status.' });
-    if (next.assignedTo && !configuredAdmins.some((user) => user.id === next.assignedTo)) return res.status(400).json({ error: 'Choose a valid staff owner.' });
+    if (next.assignedTo && !['staff-1', 'staff-2'].includes(next.assignedTo)) return res.status(400).json({ error: 'Choose a valid staff owner.' });
     if (issueStatuses.has(next.status) && !next.issueReason?.trim()) return res.status(400).json({ error: 'Add a reason for this exception status.' });
     if (next.status === 'dispatched' && (!next.riderName || !next.riderPhone)) return res.status(400).json({ error: 'Add the rider name and phone number before dispatch.' });
     if (next.status === 'refunded' && (!(next.refundAmount > 0) || !next.refundDate)) return res.status(400).json({ error: 'Add the refund amount and date.' });

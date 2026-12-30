@@ -15,19 +15,19 @@ While editing: run `npm run server` in one terminal and `npm run dev` in another
 ## Before going live
 1. In `shared/config.json`, set your real `whatsapp` number (format 234XXXXXXXXXX), price and brand name.
 2. Check every line on the page against the unit you tested, including the box contents and FAQ.
-3. Set a unique personal credential for each staff member in `ADMIN_USERS` in `.env`.
+3. Set `DATABASE_URL` in `.env`, then run `npm run db:seed-admins` to create the
+   Fortune O. and Mosunmola O. accounts in Neon.
 4. Run `npm run build` again after any change, then restart.
 
 ## Manage orders
 
-Open **http://localhost:3000/admin.html** after starting the app. Configure accounts
-in `.env` as `id|Display Name|PersonalToken`, separated by semicolons, for example:
-
-    ADMIN_USERS=staff-1|Fortune O.|your-unique-secret;staff-2|Mosunmola O.|another-unique-secret
-
-Give each staff member their own ID and token. The dashboard shows the signed-in
-person, assigns each order to one owner, records who changed a status or details,
-and keeps a timestamped activity trail. It includes follow-up reminders, customer
+Open **http://localhost:3000/admin.html** after starting the app. Admin users,
+salted password hashes, and revocable 7-day sessions are stored in Neon. Set or
+reset passwords by running `npm run db:seed-admins` locally with `DATABASE_URL`
+pointing to the same Neon database used by Railway. Passwords are entered in the
+terminal without being echoed. The dashboard shows the signed-in person, assigns
+each order to one owner, records who changed a status or details, and keeps a
+timestamped activity trail. It includes follow-up reminders, customer
 message suggestions, exception reasons, rider details, refund records, weekly
 confirmed/delivered/failed counts, CSV export, and order search and filters. The
 token is kept in the current browser tab session. Changing quantity recalculates
@@ -43,9 +43,9 @@ The dashboard supports manual order processing. The site does not currently
 connect to a payment gateway, courier platform, or WhatsApp Business API; contact
 and delivery coordination are handled by staff.
 
-The authenticated read-only endpoint remains available for integrations:
-
-    curl -H "Authorization: Bearer YOUR_ADMIN_TOKEN" http://localhost:3000/api/orders
+The authenticated read-only endpoint remains available for integrations. Sign in
+with `POST /api/admin/login` using a staff ID and password, then send the returned
+session token as a Bearer token to `/api/orders` or `/api/admin/orders`.
 
 Orders are stored in PostgreSQL as JSONB order records, with indexed order status,
 owner, total, savings and creation time columns.
@@ -57,7 +57,7 @@ This project is set up for the Vercel frontend, Railway API, and Neon PostgreSQL
 1. Create a Neon PostgreSQL project and copy its pooled connection string. Keep
    `sslmode=require` in the URL. Use that same URL in `.env` for local development
    if you do not have a local PostgreSQL server.
-2. Deploy the GitHub repository to Railway from its repository root. Set `DATABASE_URL`, `ADMIN_USERS`,
+2. Deploy the GitHub repository to Railway from its repository root. Set `DATABASE_URL`,
    `CORS_ORIGINS`, and any email settings in the Railway service variables. Set
    `CORS_ORIGINS` to the exact Vercel production origin, for example
    `https://your-store.vercel.app`; include any preview origin you want to allow.

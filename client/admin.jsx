@@ -28,7 +28,7 @@ function App() {
   const [accountId, setAccountId] = useState(() => sessionStorage.getItem('easyhome-admin-user') || 'staff-1');
   const [user, setUser] = useState(null);
   const [users, setUsers] = useState([]);
-  const [draftToken, setDraftToken] = useState('');
+  const [draftPassword, setDraftPassword] = useState('');
   const [draftUser, setDraftUser] = useState('staff-1');
   const [orders, setOrders] = useState([]);
   const [selected, setSelected] = useState(null);
@@ -40,8 +40,8 @@ function App() {
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(null);
 
-  async function request(path, options = {}, credential = token, staffId = accountId) {
-    const response = await fetch(`${API_BASE}${path}`, { ...options, headers: { Authorization: `Bearer ${credential}`, 'X-Admin-User': staffId, ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...options.headers } });
+  async function request(path, options = {}, credential = token) {
+    const response = await fetch(`${API_BASE}${path}`, { ...options, headers: { ...(credential ? { Authorization: `Bearer ${credential}` } : {}), ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...options.headers } });
     const body = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(body.error || `Request failed (${response.status})`);
     return body;
@@ -57,13 +57,13 @@ function App() {
     let active = true;
     (async () => {
       try {
-        const session = await request('/api/admin/session', {}, token, accountId);
-        const list = await request('/api/admin/orders', {}, token, accountId);
+        const session = await request('/api/admin/session', {}, token);
+        const list = await request('/api/admin/orders', {}, token);
         if (active) { setUser(session.user); setUsers(session.users); setOrders(list); setError(''); }
       } catch (err) {
         if (!active) return;
         sessionStorage.removeItem('easyhome-admin-token'); sessionStorage.removeItem('easyhome-admin-user');
-        setToken(''); setUser(null); setError(err.message === 'Unauthorised' ? 'That staff ID and token do not match.' : err.message);
+        setToken(''); setUser(null); setError(err.message === 'Unauthorised' ? 'Your staff session expired. Sign in again.' : err.message);
       }
     })();
     return () => { active = false; };
@@ -107,14 +107,16 @@ function App() {
   async function login(event) {
     event.preventDefault(); setLoginBusy(true); setError('');
     try {
-      const session = await request('/api/admin/session', {}, draftToken, draftUser);
-      const list = await request('/api/admin/orders', {}, draftToken, draftUser);
-      sessionStorage.setItem('easyhome-admin-token', draftToken); sessionStorage.setItem('easyhome-admin-user', draftUser);
-      setToken(draftToken); setAccountId(draftUser); setUser(session.user); setUsers(session.users); setOrders(list); setDraftToken('');
-    } catch { setError('Sign-in failed. Check your staff ID and personal token in .env.'); }
+      const auth = await request('/api/admin/login', { method: 'POST', body: JSON.stringify({ staffId: draftUser, password: draftPassword }) }, '');
+      const session = await request('/api/admin/session', {}, auth.token);
+      const list = await request('/api/admin/orders', {}, auth.token);
+      sessionStorage.setItem('easyhome-admin-token', auth.token); sessionStorage.setItem('easyhome-admin-user', session.user.id);
+      setToken(auth.token); setAccountId(session.user.id); setUser(session.user); setUsers(session.users); setOrders(list); setDraftPassword('');
+    } catch (err) { setError(err.message === 'Failed to fetch' ? 'Could not reach the Railway API. Check its URL and CORS settings.' : err.message || 'Sign-in failed. Check the selected name and password.'); }
     finally { setLoginBusy(false); }
   }
   function logout() {
+    request('/api/admin/logout', { method: 'POST' }).catch(() => {});
     sessionStorage.removeItem('easyhome-admin-token'); sessionStorage.removeItem('easyhome-admin-user');
     setToken(''); setUser(null); setOrders([]); setSelected(null);
   }
@@ -165,7 +167,7 @@ function App() {
     return messages[form.status] || messages.new;
   }
 
-  if (!token || !user) return <main className="login-page"><form className="login-card" onSubmit={login}><div className="admin-brand"><i /> Easy Home <span>ADMIN</span></div><p className="eyebrow">ORDER OPERATIONS</p><h1>Sign in to your dashboard</h1><p className="subtle">Choose your staff name, then enter your personal Admin Token.</p>{error && <div className="login-error" role="alert">{error}</div>}<div className="staff-tabs" role="tablist" aria-label="Staff name"><button type="button" role="tab" aria-selected={draftUser === 'staff-1'} className={`staff-tab ${draftUser === 'staff-1' ? 'selected' : ''}`} onClick={() => setDraftUser('staff-1')}>Fortune O.</button><button type="button" role="tab" aria-selected={draftUser === 'staff-2'} className={`staff-tab ${draftUser === 'staff-2' ? 'selected' : ''}`} onClick={() => setDraftUser('staff-2')}>Mosunmola O.</button></div><label htmlFor="admin-token">Admin Token</label><input id="admin-token" type="password" autoComplete="current-password" value={draftToken} onChange={(event) => setDraftToken(event.target.value)} required /><button className="primary" type="submit" disabled={loginBusy}>{loginBusy ? 'Signing in…' : 'Open dashboard'} <span>→</span></button><a className="back-link" href="/">← Return to storefront</a></form></main>;
+  if (!token || !user) return <main className="login-page"><form className="login-card" onSubmit={login}><div className="admin-brand"><i /> Easy Home <span>ADMIN</span></div><p className="eyebrow">ORDER OPERATIONS</p><h1>Sign in to your dashboard</h1><p className="subtle">Choose your name and enter your staff password.</p>{error && <div className="login-error" role="alert">{error}</div>}<div className="staff-tabs" role="tablist" aria-label="Staff name"><button type="button" role="tab" aria-selected={draftUser === 'staff-1'} className={`staff-tab ${draftUser === 'staff-1' ? 'selected' : ''}`} onClick={() => setDraftUser('staff-1')}>Fortune O.</button><button type="button" role="tab" aria-selected={draftUser === 'staff-2'} className={`staff-tab ${draftUser === 'staff-2' ? 'selected' : ''}`} onClick={() => setDraftUser('staff-2')}>Mosunmola O.</button></div><label htmlFor="admin-password">Password</label><input id="admin-password" type="password" autoComplete="current-password" value={draftPassword} onChange={(event) => setDraftPassword(event.target.value)} required minLength={12} /><button className="primary" type="submit" disabled={loginBusy}>{loginBusy ? 'Signing in…' : 'Open dashboard'} <span>→</span></button><a className="back-link" href="/">← Return to storefront</a></form></main>;
 
   return <div className="admin-shell">
     <aside className="sidebar"><a className="admin-brand" href="/"><i /> Easy Home <span>ADMIN</span></a><div className="side-label">WORKSPACE</div><a className="side-link active" href="#orders">▤ <span>Orders</span><b>{stats.new}</b></a><a className="side-link" href="#weekly">◷ <span>Weekly report</span></a><div className="side-foot"><div className="secure"><span>●</span> Signed in as <strong>{user.name}</strong></div><button className="quiet-button" onClick={logout}>Sign out</button></div></aside>
